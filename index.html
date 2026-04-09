@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SmartFridge</title>
+<style>
+  :root {
+    --bg: #0f1923;
+    --surface: #1a2736;
+    --card: #213040;
+    --accent: #00d4aa;
+    --accent2: #00b4d8;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+    --text: #e2e8f0;
+    --muted: #8899aa;
+    --border: #2d3f52;
+    --radius: 12px;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); min-height:100vh; display:flex; flex-direction:column; }
+
+  /* NAV */
+  .topbar { display:flex; align-items:center; justify-content:space-between; padding:16px 24px; background:var(--surface); border-bottom:1px solid var(--border); }
+  .topbar h1 { font-size:20px; font-weight:700; }
+  .topbar h1 span { color:var(--accent); }
+  .topbar .status { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted); }
+  .topbar .status .dot { width:8px; height:8px; border-radius:50%; background:#22c55e; }
+  .topbar .status.offline .dot { background:var(--warn); }
+
+  .tabs { display:flex; background:var(--surface); border-bottom:1px solid var(--border); overflow-x:auto; }
+  .tab { padding:12px 20px; font-size:14px; color:var(--muted); cursor:pointer; border-bottom:2px solid transparent; white-space:nowrap; transition:.2s; }
+  .tab:hover { color:var(--text); }
+  .tab.active { color:var(--accent); border-bottom-color:var(--accent); }
+
+  .main { flex:1; padding:20px; max-width:1100px; margin:0 auto; width:100%; }
+  .page { display:none; }
+  .page.active { display:block; }
+
+  /* CARDS */
+  .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(300px,1fr)); gap:16px; }
+  .card { background:var(--card); border-radius:var(--radius); padding:20px; border:1px solid var(--border); }
+  .card h3 { font-size:15px; margin-bottom:12px; display:flex; align-items:center; gap:8px; }
+  .card h3 .icon { font-size:18px; }
+  .stat-value { font-size:32px; font-weight:700; color:var(--accent); }
+  .stat-label { font-size:13px; color:var(--muted); margin-top:4px; }
+
+  /* INVENTORY TABLE */
+  .inv-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:12px; }
+  .inv-header h2 { font-size:18px; }
+  .search-box { background:var(--card); border:1px solid var(--border); border-radius:8px; padding:8px 14px; color:var(--text); font-size:14px; width:220px; }
+  .search-box:focus { outline:none; border-color:var(--accent); }
+  .btn { padding:8px 18px; border-radius:8px; border:none; font-size:14px; font-weight:600; cursor:pointer; transition:.2s; }
+  .btn-primary { background:var(--accent); color:#0f1923; }
+  .btn-primary:hover { opacity:.85; }
+  .btn-sm { padding:5px 12px; font-size:12px; }
+  .btn-outline { background:transparent; border:1px solid var(--border); color:var(--text); }
+  .btn-outline:hover { border-color:var(--accent); color:var(--accent); }
+  .btn-danger { background:var(--danger); color:#fff; }
+  .btn-danger:hover { opacity:.85; }
+
+  table { width:100%; border-collapse:collapse; }
+  th,td { text-align:left; padding:10px 12px; font-size:14px; }
+  th { color:var(--muted); font-weight:500; border-bottom:1px solid var(--border); font-size:12px; text-transform:uppercase; letter-spacing:.5px; }
+  td { border-bottom:1px solid var(--border); }
+  tr:hover td { background:rgba(0,212,170,.04); }
+  .badge { display:inline-block; padding:2px 10px; border-radius:20px; font-size:11px; font-weight:600; }
+  .badge-ok { background:rgba(34,197,94,.15); color:#22c55e; }
+  .badge-warn { background:rgba(245,158,11,.15); color:#f59e0b; }
+  .badge-danger { background:rgba(239,68,68,.15); color:#ef4444; }
+  .badge-expired { background:rgba(239,68,68,.25); color:#ef4444; }
+  .remove-btn { background:none; border:none; color:var(--muted); cursor:pointer; font-size:16px; }
+  .remove-btn:hover { color:var(--danger); }
+
+  /* MODAL */
+  .modal-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:100; align-items:center; justify-content:center; }
+  .modal-overlay.show { display:flex; }
+  .modal { background:var(--surface); border-radius:var(--radius); padding:28px; width:90%; max-width:440px; border:1px solid var(--border); }
+  .modal h2 { font-size:18px; margin-bottom:20px; }
+  .form-group { margin-bottom:16px; }
+  .form-group label { display:block; font-size:13px; color:var(--muted); margin-bottom:6px; }
+  .form-group input, .form-group select { width:100%; padding:10px 12px; background:var(--card); border:1px solid var(--border); border-radius:8px; color:var(--text); font-size:14px; }
+  .form-group input:focus, .form-group select:focus { outline:none; border-color:var(--accent); }
+  .form-actions { display:flex; gap:10px; justify-content:flex-end; margin-top:20px; }
+
+  /* ALERTS */
+  .alert-item { display:flex; align-items:center; gap:14px; padding:14px; background:var(--card); border-radius:var(--radius); border:1px solid var(--border); margin-bottom:10px; }
+  .alert-icon { font-size:24px; flex-shrink:0; }
+  .alert-body { flex:1; }
+  .alert-body .name { font-weight:600; font-size:15px; }
+  .alert-body .detail { font-size:13px; color:var(--muted); margin-top:2px; }
+  .alert-body .tip { font-size:12px; color:var(--accent); margin-top:4px; font-style:italic; }
+
+  /* GROCERY LIST */
+  .grocery-item { display:flex; align-items:center; gap:12px; padding:12px 14px; background:var(--card); border-radius:10px; border:1px solid var(--border); margin-bottom:8px; }
+  .grocery-item.checked { opacity:.5; }
+  .grocery-item.checked .g-name { text-decoration:line-through; }
+  .grocery-check { width:22px; height:22px; border-radius:6px; border:2px solid var(--border); cursor:pointer; display:flex; align-items:center; justify-content:center; flex-shrink:0; transition:.2s; }
+  .grocery-check.done { background:var(--accent); border-color:var(--accent); }
+  .g-name { flex:1; font-size:14px; }
+  .g-tag { font-size:11px; padding:2px 8px; border-radius:10px; }
+  .g-tag.auto { background:rgba(0,180,216,.15); color:var(--accent2); }
+  .g-tag.manual { background:rgba(255,255,255,.08); color:var(--muted); }
+  .add-grocery-row { display:flex; gap:10px; margin-bottom:16px; }
+  .add-grocery-row input { flex:1; }
+
+  /* PRIVACY */
+  .toggle-row { display:flex; align-items:center; justify-content:space-between; padding:16px; background:var(--card); border-radius:var(--radius); border:1px solid var(--border); margin-bottom:10px; }
+  .toggle-label .t-title { font-size:15px; font-weight:600; }
+  .toggle-label .t-desc { font-size:12px; color:var(--muted); margin-top:2px; }
+  .toggle { width:48px; height:26px; border-radius:13px; background:var(--border); cursor:pointer; position:relative; transition:.3s; flex-shrink:0; }
+  .toggle.on { background:var(--accent); }
+  .toggle::after { content:''; position:absolute; width:20px; height:20px; border-radius:50%; background:#fff; top:3px; left:3px; transition:.3s; }
+  .toggle.on::after { left:25px; }
+
+  /* PROFILES */
+  .profile-card { display:flex; align-items:center; gap:16px; padding:16px; background:var(--card); border-radius:var(--radius); border:1px solid var(--border); margin-bottom:10px; }
+  .avatar { width:48px; height:48px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:20px; font-weight:700; color:#fff; flex-shrink:0; }
+  .profile-info { flex:1; }
+  .profile-info .p-name { font-weight:600; font-size:15px; }
+  .profile-info .p-role { font-size:12px; color:var(--muted); }
+
+  /* ROI */
+  .roi-card { text-align:center; padding:28px; }
+  .roi-card .stat-value { font-size:40px; }
+
+  /* EMPTY */
+  .empty { text-align:center; padding:40px; color:var(--muted); }
+
+  /* RESPONSIVE */
+  @media(max-width:600px) {
+    .grid { grid-template-columns:1fr; }
+    .tabs { gap:0; }
+    .tab { padding:10px 14px; font-size:13px; }
+    .main { padding:14px; }
+    .inv-header { flex-direction:column; align-items:stretch; }
+    .search-box { width:100%; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <h1><span>Smart</span>Fridge</h1>
+  <div class="status" id="connectivity"><div class="dot"></div> Online</div>
+</div>
+
+<div class="tabs" id="tabs">
+  <div class="tab active" data-page="dashboard">Dashboard</div>
+  <div class="tab" data-page="inventory">Inventory</div>
+  <div class="tab" data-page="alerts">Alerts</div>
+  <div class="tab" data-page="grocery">Grocery List</div>
+  <div class="tab" data-page="profiles">Family</div>
+  <div class="tab" data-page="privacy">Privacy</div>
+  <div class="tab" data-page="roi">Savings</div>
+</div>
+
+<div class="main">
+
+  <!-- DASHBOARD -->
+  <div class="page active" id="page-dashboard">
+    <div class="grid">
+      <div class="card">
+        <h3><span class="icon">📦</span> Total Items</h3>
+        <div class="stat-value" id="dash-total">0</div>
+        <div class="stat-label">items tracked in your fridge</div>
+      </div>
+      <div class="card">
+        <h3><span class="icon">⚠️</span> Expiring Soon</h3>
+        <div class="stat-value" style="color:var(--warn)" id="dash-expiring">0</div>
+        <div class="stat-label">items within 3 days</div>
+      </div>
+      <div class="card">
+        <h3><span class="icon">🛒</span> Grocery List</h3>
+        <div class="stat-value" style="color:var(--accent2)" id="dash-grocery">0</div>
+        <div class="stat-label">items to buy</div>
+      </div>
+      <div class="card">
+        <h3><span class="icon">♻️</span> Waste Saved</h3>
+        <div class="stat-value" id="dash-waste">0%</div>
+        <div class="stat-label">estimated reduction this month</div>
+      </div>
+      <div class="card">
+        <h3><span class="icon">🚗</span> Trips Saved</h3>
+        <div class="stat-value" id="dash-trips">0</div>
+        <div class="stat-label">fewer grocery runs this month</div>
+      </div>
+      <div class="card">
+        <h3><span class="icon">👨‍👩‍👧‍👦</span> Family Members</h3>
+        <div class="stat-value" style="color:var(--accent2)" id="dash-members">0</div>
+        <div class="stat-label">profiles set up</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- INVENTORY -->
+  <div class="page" id="page-inventory">
+    <div class="inv-header">
+      <h2>Fridge Inventory</h2>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <input class="search-box" type="text" id="inv-search" placeholder="Search items...">
+        <button class="btn btn-primary" onclick="openAddModal()">+ Add Item</button>
+      </div>
+    </div>
+    <div style="overflow-x:auto">
+      <table>
+        <thead><tr><th>Item</th><th>Category</th><th>Qty</th><th>Expires</th><th>Status</th><th></th></tr></thead>
+        <tbody id="inv-body"></tbody>
+      </table>
+    </div>
+    <div class="empty" id="inv-empty" style="display:none">No items yet. Tap "+ Add Item" to start tracking.</div>
+  </div>
+
+  <!-- ALERTS -->
+  <div class="page" id="page-alerts">
+    <h2 style="margin-bottom:16px">Expiration Alerts</h2>
+    <div id="alerts-list"></div>
+    <div class="empty" id="alerts-empty" style="display:none">No alerts right now — your fridge is in great shape!</div>
+  </div>
+
+  <!-- GROCERY LIST -->
+  <div class="page" id="page-grocery">
+    <h2 style="margin-bottom:16px">Grocery List</h2>
+    <div class="add-grocery-row">
+      <input class="search-box" type="text" id="grocery-input" placeholder="Add an item..." style="width:100%">
+      <button class="btn btn-primary" onclick="addGroceryItem()">Add</button>
+    </div>
+    <div id="grocery-list"></div>
+    <div class="empty" id="grocery-empty" style="display:none">Your list is empty.</div>
+  </div>
+
+  <!-- FAMILY PROFILES -->
+  <div class="page" id="page-profiles">
+    <div class="inv-header">
+      <h2>Family Profiles</h2>
+      <button class="btn btn-primary" onclick="openProfileModal()">+ Add Member</button>
+    </div>
+    <div id="profiles-list"></div>
+  </div>
+
+  <!-- PRIVACY -->
+  <div class="page" id="page-privacy">
+    <h2 style="margin-bottom:6px">Privacy &amp; Security</h2>
+    <p style="color:var(--muted);font-size:13px;margin-bottom:20px">Your data stays on this device by default. Toggle settings below.</p>
+
+    <div class="toggle-row">
+      <div class="toggle-label"><div class="t-title">Camera Access</div><div class="t-desc">Allow camera for item recognition (off by default)</div></div>
+      <div class="toggle" id="tog-camera" onclick="togglePrivacy('camera')"></div>
+    </div>
+    <div class="toggle-row">
+      <div class="toggle-label"><div class="t-title">Cloud Sync</div><div class="t-desc">Sync data across devices via encrypted cloud</div></div>
+      <div class="toggle" id="tog-sync" onclick="togglePrivacy('sync')"></div>
+    </div>
+    <div class="toggle-row">
+      <div class="toggle-label"><div class="t-title">Data Sharing</div><div class="t-desc">Share anonymized usage data to improve suggestions</div></div>
+      <div class="toggle" id="tog-sharing" onclick="togglePrivacy('sharing')"></div>
+    </div>
+    <div class="toggle-row">
+      <div class="toggle-label"><div class="t-title">Local Processing Only</div><div class="t-desc">All features run on-device — nothing leaves your fridge</div></div>
+      <div class="toggle on" id="tog-local" onclick="togglePrivacy('local')"></div>
+    </div>
+
+    <div style="margin-top:24px; display:flex; gap:10px; flex-wrap:wrap;">
+      <button class="btn btn-outline" onclick="alert('Data exported as JSON.')">Export My Data</button>
+      <button class="btn btn-danger" onclick="if(confirm('Delete all data? This cannot be undone.')){localStorage.clear();location.reload();}">Delete All Data</button>
+    </div>
+    <p style="font-size:12px;color:var(--muted);margin-top:16px">We believe your kitchen data is yours. Camera is off by default. No data leaves your device unless you enable Cloud Sync. You can export or delete everything at any time.</p>
+  </div>
+
+  <!-- ROI / SAVINGS -->
+  <div class="page" id="page-roi">
+    <h2 style="margin-bottom:16px">Your Savings Dashboard</h2>
+    <div class="grid">
+      <div class="card roi-card">
+        <div class="stat-value" id="roi-waste">0%</div>
+        <div class="stat-label">Estimated food waste reduction</div>
+      </div>
+      <div class="card roi-card">
+        <div class="stat-value" style="color:var(--accent2)" id="roi-trips">0</div>
+        <div class="stat-label">Grocery trips saved this month</div>
+      </div>
+      <div class="card roi-card">
+        <div class="stat-value" style="color:var(--warn)" id="roi-money">$0</div>
+        <div class="stat-label">Estimated money saved</div>
+      </div>
+    </div>
+    <p style="font-size:13px;color:var(--muted);margin-top:20px;text-align:center">Metrics update weekly based on your usage. Keep tracking items and using your grocery list to see your savings grow.</p>
+  </div>
+</div>
+
+<!-- ADD ITEM MODAL -->
+<div class="modal-overlay" id="add-modal">
+  <div class="modal">
+    <h2>Add Item to Fridge</h2>
+    <div class="form-group"><label>Item Name</label><input type="text" id="f-name" placeholder="e.g. Milk"></div>
+    <div class="form-group">
+      <label>Category</label>
+      <select id="f-cat">
+        <option>Dairy</option><option>Produce</option><option>Meat</option><option>Beverages</option><option>Leftovers</option><option>Condiments</option><option>Snacks</option><option>Other</option>
+      </select>
+    </div>
+    <div style="display:flex;gap:12px">
+      <div class="form-group" style="flex:1"><label>Quantity</label><input type="number" id="f-qty" value="1" min="1"></div>
+      <div class="form-group" style="flex:2"><label>Expiration Date</label><input type="date" id="f-exp"></div>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-outline" onclick="closeAddModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="addItem()">Add Item</button>
+    </div>
+  </div>
+</div>
+
+<!-- ADD PROFILE MODAL -->
+<div class="modal-overlay" id="profile-modal">
+  <div class="modal">
+    <h2>Add Family Member</h2>
+    <div class="form-group"><label>Name</label><input type="text" id="p-name" placeholder="e.g. Sam"></div>
+    <div class="form-group">
+      <label>Role</label>
+      <select id="p-role"><option value="adult">Adult (Full Access)</option><option value="child">Child (Restricted)</option></select>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-outline" onclick="closeProfileModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="addProfile()">Add Member</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// --- DATA (localStorage-backed) ---
+function load(key, def) { try { return JSON.parse(localStorage.getItem(key)) || def; } catch { return def; } }
+function save(key, val) { localStorage.setItem(key, JSON.stringify(val)); }
+
+let inventory = load('inv', []);
+let groceryList = load('grocery', []);
+let profiles = load('profiles', []);
+let privacy = load('privacy', { camera:false, sync:false, sharing:false, local:true });
+let roiData = load('roi', { waste:0, trips:0, money:0 });
+
+// Seed demo data if empty
+if (inventory.length === 0) {
+  const today = new Date();
+  const d = (offset) => { const dt = new Date(today); dt.setDate(dt.getDate()+offset); return dt.toISOString().split('T')[0]; };
+  inventory = [
+    { id:1, name:'Milk', cat:'Dairy', qty:1, exp:d(2) },
+    { id:2, name:'Greek Yogurt', cat:'Dairy', qty:3, exp:d(1) },
+    { id:3, name:'Chicken Breast', cat:'Meat', qty:2, exp:d(0) },
+    { id:4, name:'Spinach', cat:'Produce', qty:1, exp:d(5) },
+    { id:5, name:'Cheddar Cheese', cat:'Dairy', qty:1, exp:d(10) },
+    { id:6, name:'Strawberries', cat:'Produce', qty:1, exp:d(-1) },
+    { id:7, name:'Orange Juice', cat:'Beverages', qty:1, exp:d(14) },
+    { id:8, name:'Leftover Pasta', cat:'Leftovers', qty:1, exp:d(1) },
+  ];
+  save('inv', inventory);
+}
+if (groceryList.length === 0) {
+  groceryList = [
+    { id:1, name:'Eggs (dozen)', checked:false, type:'auto' },
+    { id:2, name:'Bread', checked:false, type:'auto' },
+    { id:3, name:'Bananas', checked:false, type:'auto' },
+    { id:4, name:'Butter', checked:false, type:'manual' },
+  ];
+  save('grocery', groceryList);
+}
+if (profiles.length === 0) {
+  profiles = [
+    { id:1, name:'Alex', role:'adult', color:'#00d4aa' },
+    { id:2, name:'Jordan', role:'adult', color:'#00b4d8' },
+    { id:3, name:'Sam', role:'child', color:'#f59e0b' },
+  ];
+  save('profiles', profiles);
+}
+roiData = { waste:32, trips:3, money:47 };
+save('roi', roiData);
+
+let nextId = () => Date.now();
+
+// --- TABS ---
+document.querySelectorAll('.tab').forEach(t => {
+  t.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+    document.querySelectorAll('.page').forEach(x => x.classList.remove('active'));
+    t.classList.add('active');
+    document.getElementById('page-' + t.dataset.page).classList.add('active');
+  });
+});
+
+// --- TIPS ---
+const tips = {
+  'Dairy': 'Make a smoothie or overnight oats!',
+  'Produce': 'Great in a stir-fry or salad.',
+  'Meat': 'Cook today or freeze to preserve.',
+  'Leftovers': 'Reheat for a quick lunch.',
+  'Beverages': 'Finish it off at breakfast.',
+  'Condiments': 'Check if it still smells fresh.',
+  'Snacks': 'Share with the family!',
+  'Other': 'Use it before it goes to waste.',
+};
+
+// --- RENDER ---
+function daysUntil(dateStr) {
+  const now = new Date(); now.setHours(0,0,0,0);
+  const exp = new Date(dateStr); exp.setHours(0,0,0,0);
+  return Math.round((exp - now) / 86400000);
+}
+
+function statusBadge(days) {
+  if (days < 0) return '<span class="badge badge-expired">Expired</span>';
+  if (days === 0) return '<span class="badge badge-danger">Today!</span>';
+  if (days <= 3) return '<span class="badge badge-warn">' + days + 'd left</span>';
+  return '<span class="badge badge-ok">Fresh</span>';
+}
+
+function renderInventory() {
+  const q = document.getElementById('inv-search').value.toLowerCase();
+  const filtered = inventory.filter(i => i.name.toLowerCase().includes(q));
+  const tbody = document.getElementById('inv-body');
+  if (filtered.length === 0) {
+    tbody.innerHTML = '';
+    document.getElementById('inv-empty').style.display = 'block';
+    return;
+  }
+  document.getElementById('inv-empty').style.display = 'none';
+  filtered.sort((a,b) => daysUntil(a.exp) - daysUntil(b.exp));
+  tbody.innerHTML = filtered.map(i => `<tr>
+    <td><strong>${esc(i.name)}</strong></td>
+    <td>${esc(i.cat)}</td>
+    <td>${i.qty}</td>
+    <td>${i.exp}</td>
+    <td>${statusBadge(daysUntil(i.exp))}</td>
+    <td><button class="remove-btn" onclick="removeItem(${i.id})" title="Remove">✕</button></td>
+  </tr>`).join('');
+}
+
+function renderAlerts() {
+  const items = inventory.filter(i => daysUntil(i.exp) <= 3).sort((a,b) => daysUntil(a.exp) - daysUntil(b.exp));
+  const list = document.getElementById('alerts-list');
+  if (items.length === 0) {
+    list.innerHTML = '';
+    document.getElementById('alerts-empty').style.display = 'block';
+    return;
+  }
+  document.getElementById('alerts-empty').style.display = 'none';
+  list.innerHTML = items.map(i => {
+    const d = daysUntil(i.exp);
+    const icon = d < 0 ? '🔴' : d === 0 ? '🟠' : '🟡';
+    const label = d < 0 ? 'Expired' : d === 0 ? 'Expires today' : `Expires in ${d} day${d>1?'s':''}`;
+    return `<div class="alert-item">
+      <div class="alert-icon">${icon}</div>
+      <div class="alert-body">
+        <div class="name">${esc(i.name)}</div>
+        <div class="detail">${label} &middot; ${esc(i.cat)}</div>
+        <div class="tip">${tips[i.cat] || tips['Other']}</div>
+      </div>
+      <button class="btn btn-sm btn-outline" onclick="removeItem(${i.id})">Used it</button>
+    </div>`;
+  }).join('');
+}
+
+function renderGrocery() {
+  const list = document.getElementById('grocery-list');
+  if (groceryList.length === 0) {
+    list.innerHTML = '';
+    document.getElementById('grocery-empty').style.display = 'block';
+    return;
+  }
+  document.getElementById('grocery-empty').style.display = 'none';
+  list.innerHTML = groceryList.map(g => `<div class="grocery-item ${g.checked?'checked':''}">
+    <div class="grocery-check ${g.checked?'done':''}" onclick="toggleGrocery(${g.id})">${g.checked?'✓':''}</div>
+    <div class="g-name">${esc(g.name)}</div>
+    <span class="g-tag ${g.type}">${g.type === 'auto' ? 'Suggested' : 'Manual'}</span>
+    <button class="remove-btn" onclick="removeGrocery(${g.id})">✕</button>
+  </div>`).join('');
+}
+
+function renderProfiles() {
+  document.getElementById('profiles-list').innerHTML = profiles.map(p => `<div class="profile-card">
+    <div class="avatar" style="background:${p.color}">${p.name[0]}</div>
+    <div class="profile-info">
+      <div class="p-name">${esc(p.name)}</div>
+      <div class="p-role">${p.role === 'adult' ? 'Adult — Full Access' : 'Child — Restricted'}</div>
+    </div>
+    <button class="remove-btn" onclick="removeProfile(${p.id})">✕</button>
+  </div>`).join('');
+}
+
+function renderPrivacy() {
+  document.getElementById('tog-camera').className = 'toggle' + (privacy.camera ? ' on' : '');
+  document.getElementById('tog-sync').className = 'toggle' + (privacy.sync ? ' on' : '');
+  document.getElementById('tog-sharing').className = 'toggle' + (privacy.sharing ? ' on' : '');
+  document.getElementById('tog-local').className = 'toggle' + (privacy.local ? ' on' : '');
+}
+
+function renderDashboard() {
+  document.getElementById('dash-total').textContent = inventory.length;
+  document.getElementById('dash-expiring').textContent = inventory.filter(i => daysUntil(i.exp) <= 3 && daysUntil(i.exp) >= 0).length;
+  document.getElementById('dash-grocery').textContent = groceryList.filter(g => !g.checked).length;
+  document.getElementById('dash-waste').textContent = roiData.waste + '%';
+  document.getElementById('dash-trips').textContent = roiData.trips;
+  document.getElementById('dash-members').textContent = profiles.length;
+}
+
+function renderROI() {
+  document.getElementById('roi-waste').textContent = roiData.waste + '%';
+  document.getElementById('roi-trips').textContent = roiData.trips;
+  document.getElementById('roi-money').textContent = '$' + roiData.money;
+}
+
+function renderAll() { renderInventory(); renderAlerts(); renderGrocery(); renderProfiles(); renderPrivacy(); renderDashboard(); renderROI(); }
+
+// --- ACTIONS ---
+function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+function openAddModal() { document.getElementById('add-modal').classList.add('show'); document.getElementById('f-name').focus(); }
+function closeAddModal() { document.getElementById('add-modal').classList.remove('show'); }
+
+function addItem() {
+  const name = document.getElementById('f-name').value.trim();
+  const cat = document.getElementById('f-cat').value;
+  const qty = parseInt(document.getElementById('f-qty').value) || 1;
+  const exp = document.getElementById('f-exp').value;
+  if (!name || !exp) return alert('Please enter a name and expiration date.');
+  inventory.push({ id:nextId(), name, cat, qty, exp });
+  save('inv', inventory);
+  closeAddModal();
+  document.getElementById('f-name').value = '';
+  document.getElementById('f-qty').value = '1';
+  renderAll();
+}
+
+function removeItem(id) {
+  inventory = inventory.filter(i => i.id !== id);
+  save('inv', inventory);
+  renderAll();
+}
+
+function addGroceryItem() {
+  const input = document.getElementById('grocery-input');
+  const name = input.value.trim();
+  if (!name) return;
+  groceryList.push({ id:nextId(), name, checked:false, type:'manual' });
+  save('grocery', groceryList);
+  input.value = '';
+  renderAll();
+}
+
+function toggleGrocery(id) {
+  const item = groceryList.find(g => g.id === id);
+  if (item) item.checked = !item.checked;
+  save('grocery', groceryList);
+  renderAll();
+}
+
+function removeGrocery(id) {
+  groceryList = groceryList.filter(g => g.id !== id);
+  save('grocery', groceryList);
+  renderAll();
+}
+
+function openProfileModal() { document.getElementById('profile-modal').classList.add('show'); document.getElementById('p-name').focus(); }
+function closeProfileModal() { document.getElementById('profile-modal').classList.remove('show'); }
+
+function addProfile() {
+  const name = document.getElementById('p-name').value.trim();
+  const role = document.getElementById('p-role').value;
+  if (!name) return alert('Please enter a name.');
+  const colors = ['#00d4aa','#00b4d8','#f59e0b','#8b5cf6','#ec4899','#06b6d4'];
+  profiles.push({ id:nextId(), name, role, color: colors[profiles.length % colors.length] });
+  save('profiles', profiles);
+  closeProfileModal();
+  document.getElementById('p-name').value = '';
+  renderAll();
+}
+
+function removeProfile(id) {
+  profiles = profiles.filter(p => p.id !== id);
+  save('profiles', profiles);
+  renderAll();
+}
+
+function togglePrivacy(key) {
+  privacy[key] = !privacy[key];
+  if (key === 'local' && privacy.local) { privacy.sync = false; privacy.sharing = false; }
+  if ((key === 'sync' || key === 'sharing') && privacy[key]) { privacy.local = false; }
+  save('privacy', privacy);
+  renderPrivacy();
+}
+
+// Search
+document.getElementById('inv-search').addEventListener('input', renderInventory);
+
+// Enter key for grocery
+document.getElementById('grocery-input').addEventListener('keydown', e => { if (e.key === 'Enter') addGroceryItem(); });
+
+// Enter key for add item modal
+document.getElementById('f-exp').addEventListener('keydown', e => { if (e.key === 'Enter') addItem(); });
+
+// Connectivity check
+function checkOnline() {
+  const el = document.getElementById('connectivity');
+  if (navigator.onLine) { el.innerHTML = '<div class="dot"></div> Online'; el.classList.remove('offline'); }
+  else { el.innerHTML = '<div class="dot"></div> Offline'; el.classList.add('offline'); }
+}
+window.addEventListener('online', checkOnline);
+window.addEventListener('offline', checkOnline);
+checkOnline();
+
+// Init
+renderAll();
+</script>
+</body>
+</html>
